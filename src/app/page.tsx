@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 type Product = {
   id: number;
@@ -13,55 +13,98 @@ type Product = {
 };
 
 export default function Home() {
-  const [products, setProducts] = useState<Product[]>([
-    {
-      id: 1,
-      name: "Wash & Fold",
-      price: 7000,
-      description: "Cuci bersih dan lipat rapi untuk pakaian sehari-hari.",
-      icon: "👕",
-      color: "bg-orange-100",
-    },
-    {
-      id: 2,
-      name: "Wash & Iron",
-      price: 10000,
-      description: "Pakaian dicuci bersih dan disetrika hingga rapi.",
-      icon: "✨",
-      color: "bg-purple-100",
-    },
-    {
-      id: 3,
-      name: "Express Laundry",
-      price: 15000,
-      description: "Layanan cepat untuk kamu yang punya aktivitas padat.",
-      icon: "⚡",
-      color: "bg-yellow-100",
-    },
-  ]);
+  const [products, setProducts] = useState<Product[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
 
   const [name, setName] = useState("");
   const [price, setPrice] = useState("");
   const [description, setDescription] = useState("");
 
-  function addProduct(e: React.FormEvent<HTMLFormElement>) {
+  // Mengambil data layanan dari PostgreSQL
+  useEffect(() => {
+    async function fetchProducts() {
+      try {
+        const response = await fetch("/api/products");
+
+        if (!response.ok) {
+          throw new Error("Gagal mengambil data layanan");
+        }
+
+        const data = await response.json();
+
+        const formattedProducts: Product[] = data.map(
+          (product: Omit<Product, "icon" | "color">) => ({
+            ...product,
+            icon: "🧺",
+            color: "bg-orange-100",
+          })
+        );
+
+        setProducts(formattedProducts);
+      } catch (err) {
+        console.error(err);
+        setError("Tidak dapat mengambil data layanan.");
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    fetchProducts();
+  }, []);
+
+  // Menambahkan layanan baru ke PostgreSQL
+  async function addProduct(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
 
-    if (!name || !price || !description) return;
+    setError("");
+    setSuccess("");
+    setSaving(true);
 
-    const newProduct: Product = {
-      id: Date.now(),
-      name,
-      price: Number(price),
-      description,
-      icon: "🧺",
-      color: "bg-orange-100",
-    };
+    try {
+      const response = await fetch("/api/products", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          name,
+          price: Number(price),
+          description,
+        }),
+      });
 
-    setProducts([...products, newProduct]);
-    setName("");
-    setPrice("");
-    setDescription("");
+      const result = await response.json();
+
+      if (!response.ok) {
+        throw new Error(result.message || "Gagal menyimpan layanan");
+      }
+
+      const newProduct: Product = {
+        ...result,
+        icon: "🧺",
+        color: "bg-orange-100",
+      };
+
+      setProducts((prev) => [newProduct, ...prev]);
+
+      setName("");
+      setPrice("");
+      setDescription("");
+
+      setSuccess("Layanan berhasil ditambahkan!");
+    } catch (err) {
+      console.error(err);
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Layanan gagal disimpan. Silakan coba lagi."
+      );
+    } finally {
+      setSaving(false);
+    }
   }
 
   return (
@@ -73,9 +116,15 @@ export default function Home() {
         </a>
 
         <div className="hidden items-center gap-9 text-sm font-semibold md:flex">
-          <a href="#home" className="transition hover:text-[#F0442F]">Home</a>
-          <a href="#services" className="transition hover:text-[#F0442F]">Our Services</a>
-          <a href="#about" className="transition hover:text-[#F0442F]">About Us</a>
+          <a href="#home" className="transition hover:text-[#F0442F]">
+            Home
+          </a>
+          <a href="#services" className="transition hover:text-[#F0442F]">
+            Our Services
+          </a>
+          <a href="#about" className="transition hover:text-[#F0442F]">
+            About Us
+          </a>
         </div>
 
         <a
@@ -87,7 +136,10 @@ export default function Home() {
       </nav>
 
       {/* HERO */}
-      <section id="home" className="mx-auto max-w-7xl px-6 pb-16 pt-8 lg:px-10 lg:pb-24">
+      <section
+        id="home"
+        className="mx-auto max-w-7xl px-6 pb-16 pt-8 lg:px-10 lg:pb-24"
+      >
         <div className="relative overflow-hidden rounded-[36px] bg-[#F0442F] px-7 py-14 text-white md:px-14 md:py-20">
           <div className="absolute -right-20 -top-24 h-80 w-80 rounded-full bg-[#FF8A62] opacity-50" />
           <div className="absolute -bottom-32 right-48 h-72 w-72 rounded-full bg-[#D9362B] opacity-50" />
@@ -121,9 +173,11 @@ export default function Home() {
               <div className="flex h-64 w-64 rotate-6 items-center justify-center rounded-[45px] bg-[#FFE5C3] text-[115px] shadow-2xl md:h-80 md:w-80 md:text-[145px]">
                 🧺
               </div>
+
               <div className="absolute -bottom-5 -left-2 rotate-[-8deg] rounded-2xl bg-white px-5 py-3 text-sm font-black text-[#292331] shadow-xl md:left-0">
                 CLEAN • FRESH • HAPPY
               </div>
+
               <div className="absolute -right-2 top-5 rounded-full bg-[#7964B8] px-5 py-3 text-sm font-bold text-white shadow-lg md:right-5">
                 ✨ Super Fresh!
               </div>
@@ -136,33 +190,47 @@ export default function Home() {
           <div className="rounded-3xl border border-[#EEE5D9] bg-white p-5">
             <p className="text-3xl">🫧</p>
             <h3 className="mt-3 font-extrabold">Deep Cleaning</h3>
-            <p className="mt-1 text-sm text-gray-500">Bersih maksimal setiap saat.</p>
+            <p className="mt-1 text-sm text-gray-500">
+              Bersih maksimal setiap saat.
+            </p>
           </div>
+
           <div className="rounded-3xl border border-[#EEE5D9] bg-white p-5">
             <p className="text-3xl">🌸</p>
             <h3 className="mt-3 font-extrabold">Fresh Fragrance</h3>
-            <p className="mt-1 text-sm text-gray-500">Wangi segar dan tahan lama.</p>
+            <p className="mt-1 text-sm text-gray-500">
+              Wangi segar dan tahan lama.
+            </p>
           </div>
+
           <div className="rounded-3xl border border-[#EEE5D9] bg-white p-5">
             <p className="text-3xl">⏱️</p>
             <h3 className="mt-3 font-extrabold">Save Your Time</h3>
-            <p className="mt-1 text-sm text-gray-500">Praktis untuk aktivitasmu.</p>
+            <p className="mt-1 text-sm text-gray-500">
+              Praktis untuk aktivitasmu.
+            </p>
           </div>
         </div>
       </section>
 
       {/* SERVICES */}
-      <section id="services" className="mx-auto max-w-7xl px-6 py-16 lg:px-10">
+      <section
+        id="services"
+        className="mx-auto max-w-7xl px-6 py-16 lg:px-10"
+      >
         <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
           <div>
             <p className="text-sm font-black tracking-[0.2em] text-[#F0442F]">
               WHAT WE OFFER
             </p>
+
             <h2 className="mt-3 text-4xl font-black tracking-tight md:text-5xl">
               Laundry made <span className="text-[#7964B8]">easy.</span>
             </h2>
+
             <p className="mt-3 max-w-lg text-gray-500">
-              Pilih layanan terbaik untuk menjaga pakaianmu tetap bersih dan nyaman.
+              Pilih layanan terbaik untuk menjaga pakaianmu tetap bersih dan
+              nyaman.
             </p>
           </div>
 
@@ -171,29 +239,59 @@ export default function Home() {
           </span>
         </div>
 
+        {/* STATUS DATA */}
+        {loading && (
+          <p className="mt-8 text-center text-gray-500">
+            Memuat layanan...
+          </p>
+        )}
+
+        {error && (
+          <p className="mt-8 rounded-xl bg-red-100 p-4 text-center text-sm text-red-600">
+            {error}
+          </p>
+        )}
+
+        {!loading && !error && products.length === 0 && (
+          <p className="mt-8 text-center text-gray-500">
+            Belum ada layanan laundry tersedia.
+          </p>
+        )}
+
+        {/* PRODUCT LIST */}
         <div className="mt-10 grid gap-6 md:grid-cols-2 lg:grid-cols-3">
           {products.map((product) => (
             <div
               key={product.id}
               className="group rounded-[28px] border border-[#EEE5D9] bg-white p-7 transition duration-300 hover:-translate-y-2 hover:shadow-xl"
             >
-              <div className={`flex h-20 w-20 items-center justify-center rounded-3xl ${product.color} text-4xl`}>
+              <div
+                className={`flex h-20 w-20 items-center justify-center rounded-3xl ${product.color} text-4xl`}
+              >
                 {product.icon}
               </div>
 
               <h3 className="mt-6 text-2xl font-black">{product.name}</h3>
+
               <p className="mt-3 min-h-12 text-sm leading-6 text-gray-500">
                 {product.description}
               </p>
 
               <div className="mt-7 flex items-center justify-between border-t border-dashed border-gray-200 pt-5">
                 <div>
-                  <p className="text-xs font-semibold text-gray-400">STARTING FROM</p>
+                  <p className="text-xs font-semibold text-gray-400">
+                    STARTING FROM
+                  </p>
+
                   <p className="mt-1 text-2xl font-black text-[#F0442F]">
-                    Rp{product.price.toLocaleString("id-ID")}
-                    <span className="text-xs font-medium text-gray-400"> /kg</span>
+                    Rp{Number(product.price).toLocaleString("id-ID")}
+                    <span className="text-xs font-medium text-gray-400">
+                      {" "}
+                      /kg
+                    </span>
                   </p>
                 </div>
+
                 <span className="rounded-full bg-[#FFF0E9] px-4 py-2 text-sm font-bold text-[#F0442F]">
                   Available
                 </span>
@@ -210,15 +308,18 @@ export default function Home() {
             <p className="text-sm font-bold tracking-[0.2em] text-[#E5DDFB]">
               GROW OUR SERVICES
             </p>
+
             <h2 className="mt-4 text-4xl font-black leading-tight">
               Add a new
               <br />
               laundry service.
             </h2>
+
             <p className="mt-5 max-w-md leading-7 text-white/80">
               Tambahkan pilihan layanan laundry baru agar pelanggan memiliki
               lebih banyak pilihan sesuai kebutuhan.
             </p>
+
             <div className="mt-8 text-6xl">🧼</div>
           </div>
 
@@ -227,11 +328,15 @@ export default function Home() {
             className="rounded-[26px] bg-white p-6 text-[#292331] md:p-8"
           >
             <h3 className="text-2xl font-black">New Service</h3>
+
             <p className="mt-2 text-sm text-gray-500">
               Isi informasi layanan yang ingin ditambahkan.
             </p>
 
-            <label className="mt-6 block text-sm font-bold">Service Name</label>
+            <label className="mt-6 block text-sm font-bold">
+              Service Name
+            </label>
+
             <input
               value={name}
               onChange={(e) => setName(e.target.value)}
@@ -240,7 +345,10 @@ export default function Home() {
               required
             />
 
-            <label className="mt-5 block text-sm font-bold">Price (Rupiah)</label>
+            <label className="mt-5 block text-sm font-bold">
+              Price (Rupiah)
+            </label>
+
             <input
               type="number"
               min="1"
@@ -251,7 +359,10 @@ export default function Home() {
               required
             />
 
-            <label className="mt-5 block text-sm font-bold">Description</label>
+            <label className="mt-5 block text-sm font-bold">
+              Description
+            </label>
+
             <textarea
               value={description}
               onChange={(e) => setDescription(e.target.value)}
@@ -261,27 +372,48 @@ export default function Home() {
               required
             />
 
+            {/* SUCCESS MESSAGE */}
+            {success && (
+              <p className="mt-4 rounded-lg bg-green-100 p-3 text-sm text-green-700">
+                {success}
+              </p>
+            )}
+
+            {/* ERROR MESSAGE */}
+            {error && (
+              <p className="mt-4 rounded-lg bg-red-100 p-3 text-sm text-red-600">
+                {error}
+              </p>
+            )}
+
             <button
               type="submit"
-              className="mt-6 w-full rounded-xl bg-[#F0442F] py-4 font-bold text-white transition hover:bg-[#D9362B]"
+              disabled={saving}
+              className="mt-6 w-full rounded-xl bg-[#F0442F] py-4 font-bold text-white transition hover:bg-[#D9362B] disabled:cursor-not-allowed disabled:opacity-60"
             >
-              + Add New Service
+              {saving ? "Saving..." : "+ Add New Service"}
             </button>
           </form>
         </div>
       </section>
 
       {/* ABOUT */}
-      <section id="about" className="mx-auto max-w-7xl px-6 py-16 text-center lg:px-10">
+      <section
+        id="about"
+        className="mx-auto max-w-7xl px-6 py-16 text-center lg:px-10"
+      >
         <p className="text-sm font-black tracking-[0.2em] text-[#F0442F]">
           ABOUT US
         </p>
+
         <h2 className="mx-auto mt-4 max-w-2xl text-4xl font-black leading-tight md:text-5xl">
           We take care of your clothes, so you can enjoy your day.
         </h2>
+
         <p className="mx-auto mt-5 max-w-xl leading-7 text-gray-500">
-          Wish you wash here hadir sebagai solusi layanan laundry yang praktis,
-          nyaman, dan membantu menjaga pakaian tetap bersih setiap hari.
+          Wish you wash here hadir sebagai solusi layanan laundry yang
+          praktis, nyaman, dan membantu menjaga pakaian tetap bersih setiap
+          hari.
         </p>
       </section>
 
@@ -292,11 +424,14 @@ export default function Home() {
             <h2 className="text-2xl font-black">
               wish you <span className="text-[#FF7963]">wash here.</span>
             </h2>
+
             <p className="mt-2 text-sm text-white/50">
               Fresh clothes, fresh feelings.
+              <br />
               Muhammad Nurfaizi - 241011701112.
             </p>
           </div>
+
           <p className="text-sm text-white/60">
             © 2026 Wish you wash here. All rights reserved.
           </p>
